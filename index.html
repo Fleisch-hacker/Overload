@@ -28,6 +28,10 @@ summary{list-style:none;font-size:1.05rem;padding:6px 0}summary::after{content:"
 nav{background:var(--card);border-radius:24px 24px 0 0}nav button{color:var(--mut);padding:10px 2px;font-size:.75rem;display:flex;flex-direction:column;align-items:center;gap:4px}nav .on{color:var(--blue)}
 nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .item{display:block;width:100%;text-align:left;background:var(--card);border-radius:18px;padding:18px;margin:10px 0;cursor:pointer;font-weight:600}
+.ed{background:var(--card);border-radius:22px;padding:14px;margin:12px 0}.ed input{width:100%}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.stp{display:flex;align-items:center;gap:4px;background:var(--field);border-radius:99px;padding:4px}
+.stp button{width:36px;height:36px;padding:0;border-radius:50%;background:var(--bg);color:var(--blue);font-size:1.3rem;flex:none}.stp input{min-width:0;background:none;text-align:center;font-weight:700;padding:4px}
+.red{color:#ff5a5f}
 </style></head><body><main id="app">Carregando…</main>
 <script type="module">
 import cfg from "./firebase-config.js";
@@ -98,15 +102,32 @@ function progress(){
 function data(){
   return `<h1>Dados</h1><button class="item" id="exp">Baixar backup</button><label class="item">Restaurar backup<input type="file" id="imp" accept=".json" hidden></label><button class="item" id="out">Sair da conta</button>`;
 }
+function stp(i,f,label,v,step){
+  return `<div><small>${label}</small><div class="stp"><button data-step="${-step}" data-i="${i}" data-f="${f}" aria-label="Menos ${label}">−</button><input inputmode="decimal" data-i="${i}" data-f="${f}" aria-label="${label}" value="${esc(v)}"><button data-step="${step}" data-i="${i}" data-f="${f}" aria-label="Mais ${label}">+</button></div></div>`;
+}
 function editor(){
-  return `<h1>${edit.id?"Editar":"Novo"} treino</h1><input class="full" id="nome" placeholder="Nome do treino" value="${esc(edit.nome)}"><input class="full" id="pasta" placeholder="Pasta (ex.: Push/Pull/Legs)" value="${esc(edit.p)}"><small>Um exercício por linha: nome; séries; repetições; carga; séries de aquecimento</small><textarea id="txt" placeholder="Agachamento; 4; 5; 80; 3">${esc(edit.ex.map(e=>[e.n,e.s,e.r,e.c,e.w||0].join("; ")).join("\n"))}</textarea><button class="pri" id="save">Salvar</button> <button id="cancel">Cancelar</button>${edit.id?' <button id="del">Apagar</button>':""}`;
+  return `<h1>${edit.id?"Editar":"Novo"} treino</h1><input class="full" id="nome" placeholder="Nome do treino" value="${esc(edit.nome)}"><input class="full" id="pasta" placeholder="Pasta (ex.: Upper)" value="${esc(edit.p)}">`+edit.ex.map((e,i)=>`<div class="ed"><input data-i="${i}" data-f="n" placeholder="Nome do exercício" aria-label="Nome do exercício" value="${esc(e.n)}"><div class="ctl">${stp(i,"s","Séries",e.s,1)}${stp(i,"w","Aquecimento",e.w,1)}${stp(i,"r","Repetições",e.r,1)}${stp(i,"c","Carga (kg)",e.c,2.5)}</div><div class="top" style="margin-top:8px"><button data-up="${i}"><small>↑ Subir</small></button><button class="red" data-del="${i}">Remover</button></div></div>`).join("")+`<button class="link full" id="addex">+ Adicionar exercício</button><button class="pri" id="save">Salvar</button> <button id="cancel">Cancelar</button>${edit.id?' <button class="red" id="del">Apagar treino</button>':""}`;
+}
+const blank=()=>({n:"",s:3,w:0,r:"10",c:""});
+function resize(o,s,w){
+  const list=o?setsOf(o).map(a=>({...a})):[];
+  const fit=(warm,n)=>{
+    let have=list.filter(a=>(a.t==="W")===warm).length;
+    for(;have<n;have++){const a={id:"x"+Math.random().toString(36).slice(2,9),t:warm?"W":"N"};warm?list.unshift(a):list.push(a)}
+    for(;have>n;have--)list.splice(list.findLastIndex(a=>(a.t==="W")===warm),1);
+  };
+  fit(true,w);fit(false,s);return list;
+}
+function history(){
+  return "<h1>Histórico</h1>"+(done().length?"":"<p>Nenhum treino registrado.</p>")+`<div class="grid">`+done().map(l=>{
+    const by={};Object.entries(l.sets).forEach(([k,v])=>{const [n,i]=k.split("|");(by[n]??=[]).push({i,t:kind(i,v),...v})});
+    return `<div class="tpl"><small>${br(l.data)}/${l.data.slice(0,4)}</small><b>${esc(l.nome)}</b><details><summary><small>${Object.keys(by).length} exercício(s), ${Object.keys(l.sets).length} série(s)</small></summary>${Object.entries(by).map(([n,a])=>`<p><b>${esc(n)}</b><br>${a.sort((x,y)=>(x.t!=="W")-(y.t!=="W")||x.i.localeCompare(y.i,"pt",{numeric:true})).map(v=>`${tag(v.t)}${esc(v.c)} kg × ${esc(v.r)}`).join("<br>")}${l.notes?.[n]?`<br><small>${esc(l.notes[n])}</small>`:""}</p>`).join("")}</details><button class="red" data-hdel="${esc(l.id)}">Excluir</button></div>`}).join("")+"</div>";
 }
 function render(){
   later=false;
   const m=Object.values(meta), st=m.some(x=>x.hasPendingWrites)?"Salvo neste aparelho, aguardando envio":m.some(x=>x.fromCache)?"Offline: dados deste aparelho":"Sincronizado";
   const t=treinos.find(x=>x.id===sel);
-  const hist=()=>"<h1>Histórico</h1>"+done().map(l=>`<h3>${br(l.data)} · ${esc(l.nome)}</h3>${Object.entries(l.sets).sort(([a,u],[b,v])=>a.split("|")[0].localeCompare(b.split("|")[0])||(kind(a.split("|")[1],u)!=="W")-(kind(b.split("|")[1],v)!=="W")||a.localeCompare(b,"pt",{numeric:true})).map(([k,v])=>{const [n,i]=k.split("|");return `<div>${tag(kind(i,v))}${esc(n)}: ${esc(v.c)} kg × ${esc(v.r)}</div>`}).join("")}${Object.entries(l.notes||{}).filter(([,v])=>v).map(([n,v])=>`<small>${esc(n)}: ${esc(v)}</small><br>`).join("")}`).join("");
-  app.innerHTML=`<small>${st}</small>`+(edit?editor():tab==="hist"?hist():tab==="prog"?progress():tab==="dados"?data():t?session(t):templates())+`<nav>${[["treinos","Treinos","M6 6v12M18 6v12M3 9v6M21 9v6M6 12h12"],["hist","Histórico","M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l4 2"],["prog","Progresso","M3 3v18h18M7 15l4-5 3 3 5-7"],["dados","Dados","M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"]].map(([k,n,i])=>`<button data-tab="${k}" class="${k===tab?"on":""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${i}"/></svg>${n}</button>`).join("")}</nav>`;
+  app.innerHTML=`<small>${st}</small>`+(edit?editor():tab==="hist"?history():tab==="prog"?progress():tab==="dados"?data():t?session(t):templates())+`<nav>${[["treinos","Treinos","M6 6v12M18 6v12M3 9v6M21 9v6M6 12h12"],["hist","Histórico","M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l4 2"],["prog","Progresso","M3 3v18h18M7 15l4-5 3 3 5-7"],["dados","Dados","M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"]].map(([k,n,i])=>`<button data-tab="${k}" class="${k===tab?"on":""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${i}"/></svg>${n}</button>`).join("")}</nav>`;
 }
 const cur=()=>treinos.find(x=>x.id===sel);
 const saveLog=data=>{const t=cur();F.setDoc(ref("logs",today()+"_"+t.id),{data:today(),nome:t.nome,...data},{merge:true}).catch(fail)};
@@ -117,7 +138,10 @@ async function restore(file){
     for(const n of ["treinos","logs"])for(const {id,...d} of b[n])F.setDoc(ref(n,id),d).catch(fail);
   }catch{alert("Arquivo de backup inválido.")}
 }
-app.addEventListener("input",e=>{const row=e.target.closest("[data-k]");if(row)draft[row.dataset.k]=vals(row)});
+app.addEventListener("input",e=>{
+  const el=e.target;
+  if(edit){if(el.id==="nome")edit.nome=el.value;else if(el.id==="pasta")edit.p=el.value;else if(el.dataset.f)edit.ex[el.dataset.i][el.dataset.f]=el.value;return}
+  const row=e.target.closest("[data-k]");if(row)draft[row.dataset.k]=vals(row)});
 app.addEventListener("focusout",()=>setTimeout(()=>{if(later&&!typing()&&!edit)render()},300));
 app.addEventListener("change",e=>{
   const el=e.target, row=el.closest("[data-k]");
@@ -149,21 +173,29 @@ app.addEventListener("click",e=>{
   else if(d.tab){tab=d.tab;sel="";edit=null;draft={};render()}
   else if(b.classList.contains("chk")){
     const row=b.parentElement,k=row.dataset.k,v=vals(row),was=row.classList.contains("done");
-    if(was&&!confirm("Desmarcar esta série?"))return;
     document.activeElement?.blur();
     if(was)draft[k]=v;else delete draft[k];
     saveLog({sets:{[k]:was?F.deleteField():v}});
   }
   else if("open" in d){sel=d.open;draft={};render();scrollTo(0,0)}
   else if("back" in d){sel="";draft={};render()}
-  else if("edit" in d){edit=treinos.find(t=>t.id===d.edit)||{nome:"",ex:[]};render()}
+  else if("edit" in d){
+    const t=treinos.find(t=>t.id===d.edit);
+    edit=t?{id:t.id,nome:t.nome,p:t.p,ex:t.ex.map(e=>({n:e.n,s:e.s,w:e.w||0,r:e.r,c:e.c,o:e}))}:{nome:"",p:"",ex:[blank()]};render();scrollTo(0,0)}
+  else if("step" in d){const e=edit.ex[d.i],f=d.f;const v=Math.max(0,num(e[f])+num(d.step));e[f]=f==="s"||f==="w"?Math.min(v,f==="s"?30:10):String(v);render()}
+  else if(b.id==="addex"){edit.ex.push(blank());render()}
+  else if("del" in d){edit.ex.splice(d.del,1);render()}
+  else if("up" in d){const i=+d.up;if(i){[edit.ex[i-1],edit.ex[i]]=[edit.ex[i],edit.ex[i-1]];render()}}
+  else if("hdel" in d){if(confirm("Excluir este treino do histórico? Não dá para desfazer."))F.deleteDoc(ref("logs",d.hdel)).catch(fail)}
   else if(d.dup){const {id,...t}=treinos.find(x=>x.id===d.dup);saveT({...t,nome:t.nome+" (cópia)"})}
   else if(b.id==="save"){
-    const nome=$("#nome").value.trim(),p=$("#pasta").value.trim();
-    const list=$("#txt").value.split("\n").filter(l=>l.trim()).map(l=>{const [n,s,r,c,w]=l.split(";").map(x=>x.trim());const o=edit.ex.find(o=>o.n===n), a={n,s:Math.min(s===""||isNaN(s)||s===undefined?3:+s,30),r:r||"10",c:c||"",w:Math.min(+w||0,10),d:o?.d||""};
-      if(o?.t&&o.s===a.s&&(o.w||0)===a.w)a.t=o.t;
-      return a});
-    if(!nome||!list.length)return alert("Dê um nome e pelo menos um exercício.");
+    const nome=(edit.nome||"").trim(),p=(edit.p||"").trim();
+    const list=edit.ex.filter(e=>e.n.trim()).map(e=>{
+      const n=e.n.trim(),sn=Math.min(Math.round(num(e.s)),30),w=Math.min(Math.round(num(e.w)),10);
+      const t=resize(e.o,sn,w);
+      return{n,s:sn,w,r:String(e.r||"10"),c:String(e.c||""),d:e.o?.d||"",t};
+    });
+    if(!nome||!list.length||list.some(e=>!e.t.length))return alert("Dê um nome ao treino e pelo menos um exercício com séries.");
     if(new Set(list.map(x=>x.n)).size<list.length)return alert("Há exercícios com o mesmo nome.");
     saveT({id:edit.id,nome,p,ex:list});edit=null;render();
   }
