@@ -1,0 +1,113 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Treino</title><link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#e9ecef;--card:#fff;--ink:#17191c;--mut:#5d656e;--line:#c8ced4;--blue:#1d55c4;--green:#1e7f45;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1f23;--card:#282c32;--ink:#f1f3f5;--mut:#a3abb4;--line:#414750;--blue:#3f78e8;--green:#2c9c5b;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:640px;margin:auto;padding:16px}nav{display:flex;gap:8px;margin-bottom:12px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+button{cursor:pointer;font-weight:600}.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+section{background:var(--card);border-radius:12px;padding:12px;margin:12px 0}h2{font-size:1.2rem;margin:0 0 4px}small{color:var(--mut)}
+.set{display:flex;gap:8px;align-items:center;margin-top:8px}.set input{width:0;flex:1;text-align:center;font-size:1.2rem;font-weight:700}
+.plate{width:52px;height:52px;border-radius:50%;border:6px solid var(--line);flex:none}.plate.done{background:var(--green);border-color:var(--green);color:#fff}
+select,textarea,.full{width:100%;margin:4px 0}textarea{min-height:200px}
+</style></head><body><main id="app">Carregando…</main>
+<script type="module">
+import cfg from "./firebase-config.js";
+const V="https://www.gstatic.com/firebasejs/10.12.2/firebase-";
+const $=s=>document.querySelector(s), app=$("#app");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+if(cfg.apiKey==="COLE_AQUI"){app.textContent="Falta preencher o arquivo firebase-config.js (veja o LEIA-ME).";throw 0}
+const [{initializeApp},A,F]=await Promise.all([import(V+"app.js"),import(V+"auth.js"),import(V+"firestore.js")]);
+const fb=initializeApp(cfg), auth=A.getAuth(fb);
+const db=F.initializeFirestore(fb,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})});
+let uid,treinos=[],logs=[],tab="treinar",sel="",edit=null,draft={},stops=[],meta={},later=false;
+navigator.storage?.persist?.();
+const typing=()=>document.activeElement?.closest?.(".set")&&document.activeElement.tagName==="INPUT";
+const today=()=>new Date().toLocaleDateString("sv");
+const col=n=>F.collection(db,"users",uid,n), ref=(n,id)=>F.doc(db,"users",uid,n,id);
+const fail=e=>alert("Não foi possível salvar: "+e.message);
+
+A.onAuthStateChanged(auth,u=>{
+  stops.forEach(f=>f());stops=[];
+  if(!u) return login();
+  uid=u.uid;
+  const watch=(n,set)=>F.onSnapshot(col(n),{includeMetadataChanges:true},s=>{
+    set(s.docs.map(d=>({id:d.id,...d.data()})));meta[n]=s.metadata;
+    if(typing()) later=true; else if(!(tab==="editar"&&edit)) render();
+  },fail);
+  stops=[watch("treinos",v=>treinos=v.sort((a,b)=>a.nome.localeCompare(b.nome))),
+         watch("logs",v=>logs=v.sort((a,b)=>b.data.localeCompare(a.data)))];
+});
+function login(){
+  app.innerHTML=`<h2>Entrar</h2><input class="full" id="em" type="email" placeholder="E-mail"><input class="full" id="pw" type="password" placeholder="Senha"><button class="full on" id="go">Entrar</button><p id="err"></p>`;
+  $("#go").onclick=()=>A.signInWithEmailAndPassword(auth,$("#em").value,$("#pw").value).catch(()=>$("#err").textContent="Não entrou. Confira e-mail, senha e internet (o primeiro acesso exige conexão).");
+}
+const parse=t=>t.split("\n").filter(l=>l.trim()).map(l=>{const [n,s,r,c]=l.split(";").map(x=>x.trim());return{n,s:Math.min(+s||3,20),r:r||"10",c:c||""}});
+const last=k=>logs.find(l=>l.data<today()&&l.sets?.[k])?.sets[k];
+
+function render(){
+  later=false;const m=Object.values(meta);
+  const status=m.some(x=>x.hasPendingWrites)?"Salvo neste aparelho, aguardando envio":m.some(x=>x.fromCache)?"Sem conexão com o servidor: mostrando dados deste aparelho":"Sincronizado";
+  const nav=["treinar","editar","historico"].map(t=>`<button data-tab="${t}" class="${t===tab?"on":""}">${{treinar:"Treinar",editar:"Editar",historico:"Histórico"}[t]}</button>`).join("");
+  let h=`<nav>${nav}</nav><small>${status}</small>`;
+  if(tab==="treinar"){
+    const t=treinos.find(x=>x.id===sel)||treinos[0];
+    if(!t) h+=`<p>Nenhum treino ainda. Toque em Editar e crie o primeiro.</p>`;
+    else{
+      sel=t.id;const log=logs.find(l=>l.id===today()+"_"+t.id);
+      h+=`<select id="sel">${treinos.map(x=>`<option value="${x.id}" ${x.id===t.id?"selected":""}>${esc(x.nome)}</option>`).join("")}</select>`;
+      t.ex.forEach(e=>{
+        h+=`<section><h2>${esc(e.n)}</h2><small>${e.s} × ${esc(e.r)}, carga (kg) e repetições</small>`;
+        for(let i=0;i<e.s;i++){
+          const k=e.n+"|"+i, done=log?.sets?.[k], p=last(k), v=draft[k]||done||p||{c:e.c,r:parseInt(e.r)||""};
+          h+=`<div class="set" data-k="${esc(k)}"><input inputmode="decimal" aria-label="Carga" value="${esc(v.c)}"><input inputmode="numeric" aria-label="Repetições" value="${esc(v.r)}"><button class="plate ${done?"done":""}" aria-label="Série ${i+1} feita">${done?"✓":i+1}</button></div>${p?`<small>Última vez: ${esc(p.c)} kg × ${esc(p.r)}</small>`:""}`;
+        }
+        h+=`</section>`;
+      });
+    }
+  }else if(tab==="editar"){
+    if(edit) h+=`<input class="full" id="nome" placeholder="Nome do treino (ex.: A - Peito)" value="${esc(edit.nome)}"><small>Um exercício por linha: nome; séries; repetições; carga</small><textarea id="txt" placeholder="Supino reto; 4; 8-10; 40">${esc(edit.ex.map(e=>[e.n,e.s,e.r,e.c].join("; ")).join("\n"))}</textarea><button class="on" id="save">Salvar treino</button> <button id="cancel">Cancelar</button> ${edit.id?'<button id="del">Apagar</button>':""}`;
+    else h+=treinos.map(t=>`<button class="full" data-edit="${t.id}">${esc(t.nome)}</button>`).join("")+`<button class="full on" data-edit="">Novo treino</button><button class="full" id="exp">Baixar backup</button><label>Restaurar backup <input class="full" type="file" id="imp" accept=".json"></label><button class="full" id="out">Sair</button>`;
+  }else h+=logs.map(l=>`<section><h2>${l.data.split("-").reverse().join("/")}, ${esc(l.nome)}</h2>${Object.entries(l.sets||{}).sort().map(([k,v])=>`<div>${esc(k.split("|")[0])}: ${esc(v.c)} kg × ${esc(v.r)}</div>`).join("")}</section>`).join("")||"<p>Marque uma série em Treinar para começar o histórico.</p>";
+  app.innerHTML=h;
+}
+app.addEventListener("input",e=>{const row=e.target.closest(".set");if(row){const [c,r]=row.querySelectorAll("input");draft[row.dataset.k]={c:c.value,r:r.value}}});
+app.addEventListener("focusout",()=>setTimeout(()=>{if(later&&!typing()&&!(tab==="editar"&&edit))render()},300));
+const saveSet=(k,v)=>{const t=treinos.find(x=>x.id===sel);F.setDoc(ref("logs",today()+"_"+t.id),{data:today(),nome:t.nome,sets:{[k]:v}},{merge:true}).catch(fail)};
+async function restore(file){
+  try{
+    const b=JSON.parse(await file.text());
+    if(!confirm("Restaurar? Itens com o mesmo identificador serão substituídos."))return;
+    for(const n of ["treinos","logs"])for(const {id,...d} of b[n])F.setDoc(ref(n,id),d).catch(fail);
+  }catch{alert("Arquivo de backup inválido.")}
+}
+app.addEventListener("change",e=>{
+  if(e.target.id==="imp"&&e.target.files[0])restore(e.target.files[0]);
+  const row=e.target.closest(".set");
+  if(row&&row.querySelector(".done")){const [c,r]=row.querySelectorAll("input");delete draft[row.dataset.k];saveSet(row.dataset.k,{c:c.value,r:r.value})}if(e.target.id==="sel"){sel=e.target.value;draft={};render()}});
+app.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.tab){tab=b.dataset.tab;edit=null;render()}
+  else if(b.classList.contains("plate")){
+    const row=b.parentElement,[c,r]=row.querySelectorAll("input"),k=row.dataset.k,done=b.classList.contains("done");
+    if(done&&!confirm("Desmarcar esta série?"))return;
+    document.activeElement?.blur();
+    if(done)draft[k]={c:c.value,r:r.value};else delete draft[k];
+    saveSet(k,done?F.deleteField():{c:c.value,r:r.value});
+  }
+  else if("edit" in b.dataset){edit=treinos.find(t=>t.id===b.dataset.edit)||{nome:"",ex:[]};render()}
+  else if(b.id==="save"){
+    const nome=$("#nome").value.trim(),ex=parse($("#txt").value);
+    if(!nome||!ex.length)return alert("Dê um nome e pelo menos um exercício.");
+    if(new Set(ex.map(e=>e.n)).size<ex.length)return alert("Há exercícios com o mesmo nome. Diferencie, por exemplo: Supino (aquecimento).");
+    F.setDoc(edit.id?ref("treinos",edit.id):F.doc(col("treinos")),{nome,ex}).catch(fail);edit=null;render();
+  }
+  else if(b.id==="cancel"){edit=null;render()}
+  else if(b.id==="del"&&confirm("Apagar este treino? O histórico fica.")){F.deleteDoc(ref("treinos",edit.id)).catch(fail);edit=null;render()}
+  else if(b.id==="exp"){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({treinos,logs},null,1)]));a.download="treino-backup.json";a.click()}
+  else if(b.id==="out")A.signOut(auth);
+});
+</script></body></html>
