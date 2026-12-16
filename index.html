@@ -18,6 +18,16 @@ button{cursor:pointer;background:none}.pri{background:var(--blue);color:#fff;fon
 .tpl{border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px}.tpl button{padding:4px;text-align:left}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#263036;padding-bottom:env(safe-area-inset-bottom)}nav button{flex:1;color:#8d989f;padding:16px}nav .on{color:#fff;font-weight:700}
 svg{width:100%;height:auto;fill:var(--mut);font-size:11px}
+:root{--card:#f4f6f8}@media(prefers-color-scheme:dark){:root{--card:#14171a}}
+button,input,textarea,select{border-radius:14px}button{transition:transform .1s}button:active{transform:scale(.96)}
+.pri{border-radius:99px;padding:12px 22px}.link{background:#00a8f51c;border-radius:99px;padding:8px 16px}
+.card,.tpl{background:var(--card);border:0;border-radius:22px}.card{padding:4px 10px 14px;margin:14px 0}.card h3{margin:14px 6px 8px}.tpl{padding:16px}
+.row{border-radius:14px}.chk{border-radius:50%;width:36px;height:36px;padding:0;justify-self:center}
+.typ{padding:0;width:32px;height:32px;border-radius:50%;background:var(--field);font-weight:800}.W{color:#f59e0b}.D{color:#a855f7}.M{color:#eab308}
+summary{list-style:none;font-size:1.05rem;padding:6px 0}summary::after{content:" ›";color:var(--mut)}
+nav{background:var(--card);border-radius:24px 24px 0 0}nav button{color:var(--mut);padding:10px 2px;font-size:.75rem;display:flex;flex-direction:column;align-items:center;gap:4px}nav .on{color:var(--blue)}
+nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.item{display:block;width:100%;text-align:left;background:var(--card);border-radius:18px;padding:18px;margin:10px 0;cursor:pointer;font-weight:600}
 </style></head><body><main id="app">Carregando…</main>
 <script type="module">
 import cfg from "./firebase-config.js";
@@ -47,25 +57,29 @@ function login(){
   app.innerHTML=`<h1>Entrar</h1><input class="full" id="em" type="email" placeholder="E-mail"><input class="full" id="pw" type="password" placeholder="Senha"><button class="full pri" id="go">Entrar</button><p id="err"></p>`;
   $("#go").onclick=()=>A.signInWithEmailAndPassword(auth,$("#em").value,$("#pw").value).catch(()=>$("#err").textContent="Não entrou. Confira e-mail, senha e internet.");
 }
+const setsOf=e=>e.t||[...Array(e.w||0)].map((_,i)=>({id:"w"+i,t:"W"})).concat([...Array(e.s)].map((_,i)=>({id:""+i,t:"N"})));
+const kind=(i,v)=>v.t||(i[0]==="w"?"W":"N");
+const tag=t=>t==="N"?"":`<b class="${t}">${t}</b> `;
 const done=()=>logs.filter(l=>Object.keys(l.sets||{}).length);
 const last=k=>logs.find(l=>l.data<today()&&l.sets?.[k])?.sets[k];
 function session(t){
   const log=logs.find(l=>l.id===today()+"_"+t.id);
   return `<div class="top"><button data-back>‹ Voltar</button><button class="link" data-back>CONCLUIR</button></div><h1>${esc(t.nome)}</h1>`+t.ex.map((e,x)=>{
     let h=`<section class="card"><h3>${esc(e.n)}</h3><textarea class="note" rows="1" data-fix="${x}" placeholder="Descrição do exercício">${esc(e.d)}</textarea><textarea rows="1" data-obs="${esc(e.n)}" placeholder="Anotação de hoje">${esc(log?.notes?.[e.n])}</textarea><div class="row head"><span>SET</span><span>ANTERIOR</span><span>KG</span><span>REPS</span><span>✓</span></div>`;
-    const w=e.w||0;
-    for(let i=0;i<w+e.s;i++){
-      const warm=i<w, k=e.n+"|"+(warm?"w"+i:i-w), d=log?.sets?.[k], p=last(k), v=draft[k]||d||p||{c:warm?"":e.c,r:parseInt(e.r)||""};
-      h+=`<div class="row ${d?"done":""}" data-k="${esc(k)}"><span class="${warm?"w":""}">${warm?"W":i-w+1}</span><small>${p?esc(p.c)+" kg × "+esc(p.r):"—"}</small><input inputmode="decimal" aria-label="Carga" value="${esc(v.c)}"><input inputmode="numeric" aria-label="Repetições" value="${esc(v.r)}"><button class="chk" aria-label="Marcar série">✓</button></div>`;
-    }
-    return h+"</section>";
+    let n=0;
+    setsOf(e).forEach(({id,t:type},j)=>{
+      const k=e.n+"|"+id, d=log?.sets?.[k], p=last(k), v=draft[k]||d||p||{c:type==="W"?"":e.c,r:parseInt(e.r)||""};
+      const label=type==="N"?++n:type;
+      h+=`<div class="row ${d?"done":""}" data-k="${esc(k)}" data-t="${type}" data-x="${x}" data-j="${j}"><button class="typ ${type}" aria-label="Mudar tipo da série">${label}</button><small>${p?esc(p.c)+" kg × "+esc(p.r):"—"}</small><input inputmode="decimal" aria-label="Carga" value="${esc(v.c)}"><input inputmode="numeric" aria-label="Repetições" value="${esc(v.r)}"><button class="chk" aria-label="Marcar série">✓</button></div>`;
+    });
+    return h+`<div class="top" style="margin-top:8px"><button class="link" data-add="${x}">+ Série</button><button data-rm="${x}"><small>Remover última</small></button></div></section>`;
   }).join("");
 }
 function templates(){
   const groups={};treinos.forEach(t=>(groups[t.p||"Meus treinos"]??=[]).push(t));
   return `<h1>Treinos</h1><div class="top"><h3>Templates</h3><button class="link" data-edit="">+ Novo</button></div>`+Object.entries(groups).map(([g,l])=>`<details open><summary><b>${esc(g)}</b> (${l.length})</summary><div class="grid" style="margin:10px 0">${l.map(t=>{
     const u=done().find(a=>a.id.endsWith("_"+t.id));
-    return `<div class="tpl"><button data-open="${t.id}"><b>${esc(t.nome)}</b><br><small>${esc(t.ex.map(e=>e.n).join(", "))}</small></button><small>${u?"Último: "+br(u.data):"Ainda não feito"}</small><div class="top"><button class="link" data-edit="${t.id}">Editar</button><button class="link" data-dup="${t.id}">Duplicar</button></div></div>`}).join("")}</div></details>`).join("")+`<h3>Dados</h3><button class="link" id="exp">Baixar backup</button><label class="link"> Restaurar <input type="file" id="imp" accept=".json"></label><button id="out">Sair</button>`;
+    return `<div class="tpl"><button data-open="${t.id}"><b>${esc(t.nome)}</b><br><small>${esc(t.ex.map(e=>e.n).join(", "))}</small></button><small>${u?"Último: "+br(u.data):"Ainda não feito"}</small><div class="top"><button class="link" data-edit="${t.id}">Editar</button><button class="link" data-dup="${t.id}">Duplicar</button></div></div>`}).join("")}</div></details>`).join("");
 }
 function progress(){
   const all=done(), names=[...new Set(all.flatMap(l=>Object.keys(l.sets).map(k=>k.split("|")[0])))].sort();
@@ -75,11 +89,14 @@ function progress(){
   const weeks=[...Array(8)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-7*(7-i));const s=monday(d);return{s,n:all.filter(l=>monday(new Date(l.data+"T12:00"))===s).length}});
   const top=Math.max(4,...weeks.map(x=>x.n));
   const bars=weeks.map((x,i)=>`<rect x="${i*40+8}" y="${110-x.n/top*90}" width="24" height="${x.n/top*90}" rx="4" style="fill:var(--chart)"/><text x="${i*40+20}" y="${104-x.n/top*90}" text-anchor="middle">${x.n}</text><text x="${i*40+20}" y="126" text-anchor="middle">${br(x.s)}</text>`).join("");
-  const by={};all.forEach(l=>Object.entries(l.sets).forEach(([k,v])=>{const [n,i]=k.split("|");if(n!==ex||i[0]==="w")return;const rm=num(v.c)*(1+num(v.r)/30);if(rm>(by[l.data]||0))by[l.data]=rm}));
+  const by={};all.forEach(l=>Object.entries(l.sets).forEach(([k,v])=>{const [n,i]=k.split("|");if(n!==ex||kind(i,v)==="W")return;const rm=num(v.c)*(1+num(v.r)/30);if(rm>(by[l.data]||0))by[l.data]=rm}));
   const pts=Object.entries(by).sort(), vals=pts.map(p=>p[1]), lo=Math.min(...vals), hi=Math.max(...vals);
   const xy=pts.map(([,v],i)=>[pts.length>1?10+i*265/(pts.length-1):142,hi>lo?110-(v-lo)/(hi-lo)*90:65]);
   const line=pts.length?`<svg viewBox="0 0 330 140" role="img" aria-label="Evolução da carga estimada"><polyline points="${xy.join(" ")}" style="fill:none;stroke:var(--chart);stroke-width:2"/>${xy.map(([x,y],i)=>`<circle cx="${x}" cy="${y}" r="4" style="fill:var(--chart)"><title>${br(pts[i][0])}: ${pts[i][1].toFixed(1)} kg</title></circle>`).join("")}<text x="285" y="24">${hi.toFixed(1)} kg</text>${hi>lo?`<text x="285" y="114">${lo.toFixed(1)} kg</text>`:""}<text x="10" y="134">${br(pts[0][0])}</text><text x="275" y="134" text-anchor="end">${br(pts.at(-1)[0])}</text></svg>`:"<p>Só há séries de aquecimento.</p>";
   return `<h1>Progresso</h1><h3>Treinos por semana</h3><svg viewBox="0 0 330 132">${bars}</svg><h3>Força estimada (1RM)</h3><select id="ex">${names.map(n=>`<option ${n===ex?"selected":""}>${esc(n)}</option>`).join("")}</select>${line}<small>Melhor série de cada dia, sem aquecimento. Estimativa: carga × (1 + reps/30).</small>`;
+}
+function data(){
+  return `<h1>Dados</h1><button class="item" id="exp">Baixar backup</button><label class="item">Restaurar backup<input type="file" id="imp" accept=".json" hidden></label><button class="item" id="out">Sair da conta</button>`;
 }
 function editor(){
   return `<h1>${edit.id?"Editar":"Novo"} treino</h1><input class="full" id="nome" placeholder="Nome do treino" value="${esc(edit.nome)}"><input class="full" id="pasta" placeholder="Pasta (ex.: Push/Pull/Legs)" value="${esc(edit.p)}"><small>Um exercício por linha: nome; séries; repetições; carga; séries de aquecimento</small><textarea id="txt" placeholder="Agachamento; 4; 5; 80; 3">${esc(edit.ex.map(e=>[e.n,e.s,e.r,e.c,e.w||0].join("; ")).join("\n"))}</textarea><button class="pri" id="save">Salvar</button> <button id="cancel">Cancelar</button>${edit.id?' <button id="del">Apagar</button>':""}`;
@@ -88,12 +105,12 @@ function render(){
   later=false;
   const m=Object.values(meta), st=m.some(x=>x.hasPendingWrites)?"Salvo neste aparelho, aguardando envio":m.some(x=>x.fromCache)?"Offline: dados deste aparelho":"Sincronizado";
   const t=treinos.find(x=>x.id===sel);
-  const hist=()=>"<h1>Histórico</h1>"+done().map(l=>`<h3>${br(l.data)} · ${esc(l.nome)}</h3>${Object.entries(l.sets).sort(([a],[b])=>a.localeCompare(b,"pt",{numeric:true})).map(([k,v])=>{const [n,i]=k.split("|");return `<div>${i[0]==="w"?'<span class="w">W</span> ':""}${esc(n)}: ${esc(v.c)} kg × ${esc(v.r)}</div>`}).join("")}${Object.entries(l.notes||{}).filter(([,v])=>v).map(([n,v])=>`<small>${esc(n)}: ${esc(v)}</small><br>`).join("")}`).join("");
-  app.innerHTML=`<small>${st}</small>`+(edit?editor():tab==="hist"?hist():tab==="prog"?progress():t?session(t):templates())+`<nav>${[["treinos","Treinos"],["hist","Histórico"],["prog","Progresso"]].map(([k,n])=>`<button data-tab="${k}" class="${k===tab?"on":""}">${n}</button>`).join("")}</nav>`;
+  const hist=()=>"<h1>Histórico</h1>"+done().map(l=>`<h3>${br(l.data)} · ${esc(l.nome)}</h3>${Object.entries(l.sets).sort(([a,u],[b,v])=>a.split("|")[0].localeCompare(b.split("|")[0])||(kind(a.split("|")[1],u)!=="W")-(kind(b.split("|")[1],v)!=="W")||a.localeCompare(b,"pt",{numeric:true})).map(([k,v])=>{const [n,i]=k.split("|");return `<div>${tag(kind(i,v))}${esc(n)}: ${esc(v.c)} kg × ${esc(v.r)}</div>`}).join("")}${Object.entries(l.notes||{}).filter(([,v])=>v).map(([n,v])=>`<small>${esc(n)}: ${esc(v)}</small><br>`).join("")}`).join("");
+  app.innerHTML=`<small>${st}</small>`+(edit?editor():tab==="hist"?hist():tab==="prog"?progress():tab==="dados"?data():t?session(t):templates())+`<nav>${[["treinos","Treinos","M6 6v12M18 6v12M3 9v6M21 9v6M6 12h12"],["hist","Histórico","M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 7v5l4 2"],["prog","Progresso","M3 3v18h18M7 15l4-5 3 3 5-7"],["dados","Dados","M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0"]].map(([k,n,i])=>`<button data-tab="${k}" class="${k===tab?"on":""}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${i}"/></svg>${n}</button>`).join("")}</nav>`;
 }
 const cur=()=>treinos.find(x=>x.id===sel);
 const saveLog=data=>{const t=cur();F.setDoc(ref("logs",today()+"_"+t.id),{data:today(),nome:t.nome,...data},{merge:true}).catch(fail)};
-const vals=row=>{const [c,r]=row.querySelectorAll("input");return{c:c.value,r:r.value}};
+const vals=row=>{const [c,r]=row.querySelectorAll("input");return{c:c.value,r:r.value,t:row.dataset.t}};
 const saveT=({id,...d})=>F.setDoc(id?ref("treinos",id):F.doc(col("treinos")),d).catch(fail);
 async function restore(file){
   try{const b=JSON.parse(await file.text());if(!confirm("Restaurar o backup? Itens iguais serão substituídos."))return;
@@ -113,7 +130,23 @@ app.addEventListener("change",e=>{
 app.addEventListener("click",e=>{
   const b=e.target.closest("button");if(!b)return;
   const d=b.dataset;
-  if(d.tab){tab=d.tab;sel="";edit=null;draft={};render()}
+  if(b.classList.contains("typ")||"add" in d||"rm" in d){
+    document.activeElement?.blur();
+    const t=cur(), row=b.closest("[data-k]"), e=t.ex[row?row.dataset.x:d.add??d.rm], list=setsOf(e).map(a=>({...a}));
+    const log=logs.find(l=>l.id===today()+"_"+t.id);
+    if(row){
+      const a=list[row.dataset.j];a.t={N:"W",W:"D",D:"M",M:"N"}[a.t];
+      if(log?.sets?.[row.dataset.k])saveLog({sets:{[row.dataset.k]:{t:a.t}}});
+    }else if("add" in d){
+      if(list.length<30)list.push({id:"x"+Date.now().toString(36),t:"N"});
+    }else{
+      if(list.length<2)return;
+      const k=e.n+"|"+list.pop().id;
+      if(log?.sets?.[k]){if(!confirm("A última série já foi marcada. Remover mesmo assim?"))return;saveLog({sets:{[k]:F.deleteField()}})}
+    }
+    e.t=list;e.w=list.filter(a=>a.t==="W").length;e.s=list.length-e.w;saveT(t);render();
+  }
+  else if(d.tab){tab=d.tab;sel="";edit=null;draft={};render()}
   else if(b.classList.contains("chk")){
     const row=b.parentElement,k=row.dataset.k,v=vals(row),was=row.classList.contains("done");
     if(was&&!confirm("Desmarcar esta série?"))return;
@@ -127,7 +160,9 @@ app.addEventListener("click",e=>{
   else if(d.dup){const {id,...t}=treinos.find(x=>x.id===d.dup);saveT({...t,nome:t.nome+" (cópia)"})}
   else if(b.id==="save"){
     const nome=$("#nome").value.trim(),p=$("#pasta").value.trim();
-    const list=$("#txt").value.split("\n").filter(l=>l.trim()).map(l=>{const [n,s,r,c,w]=l.split(";").map(x=>x.trim());return{n,s:Math.min(+s||3,20),r:r||"10",c:c||"",w:Math.min(+w||0,10),d:edit.ex.find(o=>o.n===n)?.d||""}});
+    const list=$("#txt").value.split("\n").filter(l=>l.trim()).map(l=>{const [n,s,r,c,w]=l.split(";").map(x=>x.trim());const o=edit.ex.find(o=>o.n===n), a={n,s:Math.min(s===""||isNaN(s)||s===undefined?3:+s,30),r:r||"10",c:c||"",w:Math.min(+w||0,10),d:o?.d||""};
+      if(o?.t&&o.s===a.s&&(o.w||0)===a.w)a.t=o.t;
+      return a});
     if(!nome||!list.length)return alert("Dê um nome e pelo menos um exercício.");
     if(new Set(list.map(x=>x.n)).size<list.length)return alert("Há exercícios com o mesmo nome.");
     saveT({id:edit.id,nome,p,ex:list});edit=null;render();
